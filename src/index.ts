@@ -82,7 +82,10 @@ export default {
   fetch: (request: Request, env: Bindings, ctx?: ExecutionContext) => {
     // RFC 10095: never accept plain HTTP on workers.dev; refuse before auth, no redirect.
     if (/^http:\/\/[^/]+\.workers\.dev(:\d+)?\//.test(request.url))
-      return new Response('HTTPS required\n', { status: 403, headers: { 'cache-control': 'no-store' } });
+      return new Response('HTTPS required\n', {
+        status: 403,
+        headers: { 'cache-control': 'no-store' },
+      });
     return app.fetch(request, env, ctx);
   },
   async scheduled(_event: ScheduledEvent, env: Bindings, _ctx: ExecutionContext): Promise<void> {

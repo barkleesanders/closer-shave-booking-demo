@@ -40,6 +40,11 @@ binding = "DB"
 database_name = "closer-shave-booking"
 database_id = "df548d2e-32f8-43c6-9330-ce913c712caa"
 
+# A deploy without ADMIN_KEY is refused. Before this list existed the Worker shipped
+# without it and /admin answered 503 for every visitor.
+[secrets]
+required = ["ADMIN_KEY"]
+
 # Secrets (set via `wrangler secret put`, never committed):
 #   ADMIN_KEY      — shared secret protecting /admin (demo-grade)
 #   RESEND_API_KEY — Resend key enabling live confirmation/reminder email

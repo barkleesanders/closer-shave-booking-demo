@@ -17,6 +17,7 @@
   "scripts": {
     "deploy": "npm run verify && wrangler deploy -c ./wrangler.toml",
     "dev": "wrangler dev -c ./wrangler.toml",
+    "pretest": "npm run lint:observability && npm run lint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "biome check . --error-on-warnings",
