@@ -12,7 +12,7 @@ import {
   listAllServices,
   listBarbers,
   listUpcomingBookings,
-  updateService,
+  type ServiceConfig,
 } from '../db';
 import { adminConfigPage, adminPage, errorPage } from '../templates/pages';
 import type { Bindings, DayWindow } from '../types';
@@ -86,6 +86,9 @@ adminRoutes.get('/config', async (c) => {
 adminRoutes.post('/config/services', async (c) => {
   const form = await c.req.parseBody();
   const services = await listAllServices(c.env.DB);
+
+  // Parse and validate every service first; write nothing on error.
+  const updates: { id: string; cfg: ServiceConfig }[] = [];
   for (const s of services) {
     const durRaw = form[`svc_${s.id}_duration`];
     const priceRaw = form[`svc_${s.id}_price`];
@@ -120,11 +123,24 @@ adminRoutes.post('/config/services', async (c) => {
       priceCents = Math.round(dollars * 100);
     }
     const active = form[`svc_${s.id}_active`] === 'on' ? 1 : 0;
-    await updateService(c.env.DB, s.id, {
-      duration_minutes: duration,
-      price_cents: priceCents,
-      is_active: active,
+    updates.push({
+      id: s.id,
+      cfg: { duration_minutes: duration, price_cents: priceCents, is_active: active },
     });
+  }
+
+  // Everything is valid: apply all updates together in one D1 batch, so the
+  // save is all-or-nothing.
+  if (updates.length > 0) {
+    await c.env.DB.batch(
+      updates.map(({ id, cfg }) =>
+        c.env.DB.prepare(
+          `UPDATE services
+       SET duration_minutes = ?2, price_cents = ?3, is_active = ?4
+       WHERE id = ?1`,
+        ).bind(id, cfg.duration_minutes, cfg.price_cents, cfg.is_active),
+      ),
+    );
   }
   console.log(JSON.stringify({ msg: 'admin_services_updated', count: services.length }));
   const fresh = await adminConfigData(c);
