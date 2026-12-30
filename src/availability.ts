@@ -218,46 +218,64 @@ export function generateSlotsForDate(
   return slots;
 }
 
-/** Next N bookable dates (YYYY-MM-DD in shop tz) that have at least one window. */
+/**
+ * Next N bookable dates (YYYY-MM-DD in shop tz) that have at least one window.
+ * Only days inside the booking window are considered (today through
+ * BOOKING_DAYS_AHEAD calendar days ahead), so every date returned here is one
+ * that isDateInWindow() accepts and /api/slots will serve.
+ */
 export function nextBookableDates(
   windows: DayWindow[],
   nowTs: number,
   count = BOOKING_DAYS_AHEAD,
 ): string[] {
   const today = zonedParts(nowTs);
+  const openWeekdays = new Set(windows.map((w) => w.day_of_week));
   const dates: string[] = [];
-  for (let i = 0; dates.length < count && i < count + 7; i++) {
-    // Normalize through a real Date first: wallToUtc's iterative solver
-    // compares day-of-month, so passing an un-normalized day (e.g. Sep 35)
-    // would diverge. Normalizing here keeps month boundaries exact.
-    const probe = new Date(Date.UTC(today.year, today.month - 1, today.day + i, 12, 0));
-    const noon = wallToUtc(
+  for (let i = 0; dates.length < count && i <= BOOKING_DAYS_AHEAD; i++) {
+    // Calendar arithmetic on a UTC date: Date.UTC normalizes month/year
+    // rollover, and a calendar date's weekday does not depend on the timezone.
+    const probe = new Date(Date.UTC(today.year, today.month - 1, today.day + i));
+    if (!openWeekdays.has(probe.getUTCDay())) continue;
+    const dateStr = formatDateStr(
       probe.getUTCFullYear(),
       probe.getUTCMonth() + 1,
       probe.getUTCDate(),
-      12,
-      0,
     );
-    const p = zonedParts(noon);
-    const weekday = p.weekday;
-    if (windows.some((w) => w.day_of_week === weekday)) {
-      const y = String(p.year).padStart(4, '0');
-      const mo = String(p.month).padStart(2, '0');
-      const da = String(p.day).padStart(2, '0');
-      dates.push(`${y}-${mo}-${da}`);
-    }
+    // Belt and braces: never offer a day the slots endpoint would reject.
+    if (!isDateInWindow(dateStr, nowTs)) break;
+    dates.push(dateStr);
   }
   return dates;
 }
 
-/** True when dateStr is a real calendar date within the booking window. */
+/**
+ * True when dateStr is a real calendar date within the booking window:
+ * today (in the shop timezone) through BOOKING_DAYS_AHEAD calendar days ahead.
+ * Compares calendar days, not elapsed hours, so day +14 stays bookable when a
+ * daylight-saving change falls inside the window (a 25-hour fall-back day
+ * would otherwise push it past 14 x 24 hours).
+ */
 export function isDateInWindow(dateStr: string, nowTs: number): boolean {
   const d = parseDateStr(dateStr);
   if (!d) return false;
-  const dayStart = wallToUtc(d.year, d.month, d.day, 0, 0);
-  const todayStart = wallToUtc(...dateTuple(zonedParts(nowTs)), 0, 0);
-  const maxStart = todayStart + BOOKING_DAYS_AHEAD * 24 * 60 * 60 * 1000;
-  return dayStart >= todayStart && dayStart <= maxStart;
+  const daysAhead =
+    calendarDayNumber(d.year, d.month, d.day) - calendarDayNumber(...dateTuple(zonedParts(nowTs)));
+  return daysAhead >= 0 && daysAhead <= BOOKING_DAYS_AHEAD;
+}
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/** Days since the Unix epoch for a calendar date (timezone-free). */
+function calendarDayNumber(year: number, month: number, day: number): number {
+  return Math.round(Date.UTC(year, month - 1, day) / MS_PER_DAY);
+}
+
+function formatDateStr(year: number, month: number, day: number): string {
+  const y = String(year).padStart(4, '0');
+  const mo = String(month).padStart(2, '0');
+  const da = String(day).padStart(2, '0');
+  return `${y}-${mo}-${da}`;
 }
 
 function dateTuple(p: ZonedParts): [number, number, number] {
