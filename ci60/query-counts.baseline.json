@@ -1,0 +1,11 @@
+{
+  "counts": {
+    "src/availability.ts": 1,
+    "src/db-counter.ts": 3,
+    "src/db.ts": 27,
+    "src/reminders.ts": 1,
+    "src/routes/admin.ts": 8,
+    "src/routes/booking.ts": 5
+  },
+  "method": "static query sites per query file (ci60/count-queries.py)"
+}
